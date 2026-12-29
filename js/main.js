@@ -215,7 +215,7 @@ async function boot() {
   syncScene();
 
   ui.setLoading(0.8, 'Warming up the renderer');
-  play = createPlay({ renderer, scene, camera, table, envMap, lightmap });
+  play = createPlay({ renderer, scene, camera, table, envMap, lightmap, mats });
   photo = createPhoto({ renderer, mats });
   // Everyone starts on the lightest tier; a tier saved in the settings panel is replayed later and wins.
   const start = query.get('q') || 'low';
@@ -237,6 +237,12 @@ async function boot() {
 
   window.__game = { world, game, get play() { return play; }, get photo() { return photo; }, tick, scene, camera, togglePhoto, startGame, setPaused, renderer, setView: i => { view = i; layoutCamera(); moveCamera(0, true); } };
   await play.warmup(info);
+  // Time a few real frames and settle on the tier this device can hold.
+  const cal = !query.has('q') && play.calibrate ? await play.calibrate(info) : null;
+  if (cal) {
+    ui.setSettings({ quality: cal.tier === 'potato' ? 'low' : cal.tier });
+    if (cal.software) game.messages.push({ text: 'Your browser is not using the graphics card. Turn on graphics acceleration in its settings.' });
+  }
   ui.setLoading(1, 'Ready');
   if (query.has('manual')) { tick(1 / 60); play.render(1 / 60, info); window.__render = dt => play.render(dt, info); }
   else { last = performance.now(); requestAnimationFrame(frame); }
