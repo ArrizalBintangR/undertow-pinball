@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UI states</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../css/ui.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil:opsz,wght@10..72,500..800&family=Hanken+Grotesk:wght@400..700&display=swap"></head>
+<body><canvas id="view" tabindex="-1"></canvas><div id="ui"></div>
+<script type="module">
+// ?s=start|play|big|pause|over|photo|settings|loading|error|live   &touch=1 forces touch hints
+import { createUI } from '../js/ui.js'; import { createAudio } from '../js/audio.js'; import { createInput } from '../js/input.js';
+import { BUMPERS, DROPS, INSERTS, RAMP, FLIPPERS, FIELD, PALETTE as P } from '../js/config.js';
+const q = new URLSearchParams(location.search), s = q.get('s') || 'live';
+const cv = document.getElementById('view'), g = cv.getContext('2d');
+function still() {   // a flat stand-in for the table, in rough perspective
+  const W = cv.width = innerWidth, H = cv.height = innerHeight, near = Math.min(H * .66, W * .96), y0 = H * .97, tall = Math.min(near * 1.45, H * .88);
+  const pt = (x, y) => { const k = y / FIELD.L, z = 1 / (1 + k * .55), t = (1 - z) / (1 - 1 / 1.55); return [W / 2 + x / FIELD.W * near * z, y0 - t * tall, near / FIELD.W * z]; };
+  const poly = (ps, c) => { g.fillStyle = c; g.beginPath(); ps.forEach(p => g.lineTo(...pt(...p).slice(0, 2))); g.fill(); };
+  const dot = (x, y, r, c) => { const [a, b, z] = pt(x, y); g.fillStyle = c; g.beginPath(); g.ellipse(a, b, r * z, r * z * .82, 0, 0, 7); g.fill(); };
+  const bg = g.createRadialGradient(W / 2, H * .3, 0, W / 2, H * .3, W * .7); bg.addColorStop(0, '#5a4a38'); bg.addColorStop(1, '#15181a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  poly([[-.28, -.03], [.28, -.03], [.28, 1.1], [-.28, 1.1]], '#3a2417'); poly([[-.25, 0], [.25, 0], [.25, 1.067], [-.25, 1.067]], '#1c6468');
+  poly([[-.25, .4], [.1, .5], [.25, .8], [.25, 1.067], [-.25, 1.067]], '#d9ccb0');
+  INSERTS.forEach(i => dot(i.x, i.y, i.r, i.color)); DROPS.forEach(d => poly([[d.x - .006, d.y0], [d.x + .006, d.y0], [d.x + .006, d.y1], [d.x - .006, d.y1]], P.coral));
+  BUMPERS.forEach(b => { dot(b.x, b.y, b.r * 1.2, '#12393c'); dot(b.x, b.y, b.r, P.coral); dot(b.x, b.y, b.r * .5, P.bone); });
+  g.strokeStyle = '#dff5f3aa'; g.lineWidth = 12; g.beginPath(); RAMP.path.forEach(p => g.lineTo(...pt(p[0], p[1]).slice(0, 2))); g.stroke();
+  g.strokeStyle = P.bone; g.lineCap = 'round'; g.lineWidth = near * .035;
+  for (const [f, d] of [[FLIPPERS.left, 1], [FLIPPERS.right, -1]]) { g.beginPath(); g.moveTo(...pt(f.x, f.y).slice(0, 2)); g.lineTo(...pt(f.x + d * .066, f.y - .036).slice(0, 2)); g.stroke(); }
+  dot(-.06, .52, .0135, '#dfe6e6');
+}
+still(); addEventListener('resize', still);
+
+const audio = createAudio(), log = window.__log = [];
+const state = { phase: 'attract', score: 0, ball: 1, balls: 3, mult: 1, multiball: false, bonus: 0, ballSave: 0, tilt: false, high: 0, paused: false };
+const messages = []; let photo = null, samples = 0, demo = true;
+const note = (...a) => { log.push(a); if (s === 'live') console.log(JSON.stringify(a)); };
+const start = () => { audio.resume(); Object.assign(state, { phase: 'play', paused: false, score: 0, ballWaiting: true }); input.setBallWaiting(true); };
+const togglePhoto = () => { photo = photo ? null : {}; samples = 0; input.setMode(photo ? 'photo' : 'play'); ui.setPhoto(photo && { samples: 0, preparing: true }); };
+const ui = window.__ui = createUI({
+  onStart: start, onPhoto: togglePhoto, onCamera: () => note('camera'), onQuality: t => note('quality', t),
+  onSetting: (k, v) => { note('set', k, v); if (k === 'pause') state.paused = v; if (k === 'sound') audio.setMuted(!v); },
+});
+const input = createInput(cv, { flipper: (a, b) => { note('flipper', a, b); audio.play({ type: b ? 'flipper' : 'flip', on: b, x: a === 'left' ? -.1 : .1 }); }, plunger: p => note('pull', +p.toFixed(2)),
+  launch: () => { note('launch'); state.ballWaiting = false; input.setBallWaiting(false); audio.play({ type: 'launch', v: 2 }); }, nudge: (x, y) => { note('nudge', x, y); audio.play('nudge'); },
+  start: () => { if (state.phase !== 'play') start(); else state.paused = false; }, photo: togglePhoto, pause: () => (photo ? togglePhoto() : state.phase === 'play' && (state.paused = !state.paused)), camera: () => note('camera') });
+window.__state = state; window.__messages = messages; window.__audio = audio;
+if (q.has('touch')) document.body.classList.add('touch');
+if (s === 'loading') ui.setLoading(.62, 'Building the table');
+else if (s === 'error') { document.getElementById('loading').classList.add('failed'); ui.setLoading(.2, 'This table is drawn with WebGL 2, which this browser does not offer.'); }
+else {
+  ui.setLoading(1, 'Ready');
+  const mid = { phase: 'play', score: 1284650, ball: 2, mult: 3, bonus: 42000, ballSave: 8, high: 3905200 };
+  if (s === 'play') { Object.assign(state, mid, { ballWaiting: true }); messages.push({ text: 'Ramp lit. Two more for multiball' }); }
+  if (s === 'big') { Object.assign(state, mid, { score: 21284650, multiball: true, ballSave: 0 }); messages.push({ text: q.get('m') || 'Jackpot 250,000', big: true }); }
+  if (s === 'pause' || s === 'settings') Object.assign(state, mid, { paused: true });
+  if (s === 'over') { Object.assign(state, mid); setTimeout(() => { state.phase = 'over'; }, 100); }
+  if (s === 'start') state.high = 3905200;
+  if (s === 'photo') togglePhoto(), samples = 128;
+  if (s === 'settings') setTimeout(ui.openSettings, 120);
+}
+(function frame() { requestAnimationFrame(frame); if (photo) { if (s === 'live') samples += .5; ui.setPhoto({ samples }); } else ui.update(state, messages); audio.update(state); ui.setFps(60); })();
+document.fonts.ready.then(() => setTimeout(() => { window.__ready = true; }, 1000));
+</script></body></html>

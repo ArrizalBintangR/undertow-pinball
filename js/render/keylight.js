@@ -21,7 +21,7 @@ export const ENV_LIGHT = { hdr: 'circus_arena_1k.hdr', intensity: 0.5, rotationY
 
 // GI bulb with `lumens` from config GI_BULBS -> three.js PointLight intensity (isotropic) in the same units.
 export const bulbIntensity = lumens => lumens / (4 * Math.PI) / LUX_PER_UNIT;
-export const BULB_RADIUS = 0.0032;   // frosted glass envelope treated as the emitting sphere
+export const BULB_RADIUS = 0.0027;   // frosted glass envelope treated as the emitting sphere, centred at table.giPositions (falls back to GI_BULBS)
 
 // How the play renderer should combine the lightmap (assets/bake/bake.json `layers`):
 //   playfield_gi    = environment diffuse (with occlusion) + all bounces + GI bulbs (direct and bounced, lamp gi = 1)

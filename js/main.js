@@ -19,21 +19,25 @@ const query = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
 
 let photoMode = false, photoBusy = false, paused = false;
-let play, photo, table, mats, world, scene, camera, renderer;
+let play, photo, table, mats, world, scene, camera, renderer, input;
 const balls = [];
 const audio = createAudio();
-const game = createRules();
 
 const ui = createUI({
   onStart: startGame,
   onPhoto: togglePhoto,
-  onQuality: q => play?.setQuality(q),
+  onQuality: q => { play?.setQuality(q); return play?.settings; },
+  onCamera: nextCamera,
   onSetting: applySetting,
 });
+
+const game = createRules({ high: ui.high });
 
 function applySetting(key, value) {
   if (key === 'sound') return audio.setMuted(!value);
   if (key === 'pause') return setPaused(value);
+  if (key === 'reducedMotion') { instantCamera = value; return; }
+  if (key === 'focusAt') { const d = pickDistance(value); if (d && photo) photo.settings.focus = d; return; }
   if (photo && key in photo.settings) photo.settings[key] = value;
   else if (play && key in play.settings) play.settings[key] = value;
 }
@@ -50,13 +54,26 @@ function setPaused(v) {
   game.state.paused = paused;
 }
 
+// Distance along the view axis to whatever the player tapped (x, y in NDC).
+const ray = new THREE.Raycaster(), forward = new THREE.Vector3();
+function pickDistance({ x, y }) {
+  ray.setFromCamera(new THREE.Vector2(x, y), camera);
+  const hit = ray.intersectObject(table.root, true).find(h => h.object.visible && h.object.name !== 'glass');
+  return hit && hit.point.sub(camera.position).dot(camera.getWorldDirection(forward));
+}
+
 // ---- Camera ---------------------------------------------------------------------------------
 const VIEWS = [
   { eye: [0, 0.86, 1.02], at: [0, -0.03, 0.02], fov: 40 },    // player
   { eye: [0, 1.62, 0.30], at: [0, 0, 0.0], fov: 38 },         // overhead
   { eye: [-0.30, 0.34, 0.72], at: [0.02, 0.0, 0.02], fov: 42 }, // low three-quarter
 ];
-let view = 0;
+let view = 0, instantCamera = false;
+function nextCamera() {
+  if (!play || photoMode) return;
+  view = (view + 1) % VIEWS.length;
+  camera.fov = VIEWS[view].fov; camera.updateProjectionMatrix();
+}
 const eye = new THREE.Vector3(...VIEWS[0].eye), at = new THREE.Vector3(...VIEWS[0].at);
 const goal = new THREE.Vector3(), corner = new THREE.Vector3();
 
@@ -83,7 +100,7 @@ function layoutCamera() {
   camera.fov = VIEWS[view].fov; camera.updateProjectionMatrix();
 }
 function moveCamera(dt, snap) {
-  const v = VIEWS[view], a = snap ? 1 : 1 - Math.exp(-dt * 4);
+  const v = VIEWS[view], a = snap || instantCamera ? 1 : 1 - Math.exp(-dt * 4);
   goal.set(...v.eye).sub(corner.set(...v.at)).multiplyScalar(fits[view]).add(corner);
   eye.lerp(goal, a); at.lerp(corner, a);
   camera.position.copy(eye); camera.lookAt(at);
@@ -101,15 +118,15 @@ async function togglePhoto() {
   if (!photo || photoBusy) return;
   photoBusy = true;
   try {
-    if (photoMode) { photo.exit(); photoMode = false; ui.setPhoto(null); resize(); }
+    if (photoMode) { photo.exit(); photoMode = false; input.setMode('play'); ui.setPhoto(null); resize(); }
     else {
       syncScene();
-      photoMode = true; ui.setPhoto({ samples: 0, preparing: true });
+      photoMode = true; input.setMode('photo'); ui.setPhoto({ samples: 0, preparing: true });
       await photo.enter({ scene, camera, table });
     }
   } catch (e) {
     console.error(e);
-    photo.exit(); photoMode = false;
+    photo.exit(); photoMode = false; input.setMode('play');
     ui.setPhoto({ error: 'This device could not start the path tracer.' });
   } finally { photoBusy = false; }
 }
@@ -153,7 +170,9 @@ function tick(dt) {
   audio.update({ ...game.state, balls: world.balls, paused });
   syncScene();
   moveCamera(dt);
-  ui.update(game.state, game.messages);
+  const ballWaiting = world.balls.some(b => b.state === 'lane' && Math.hypot(b.vx, b.vy) < 0.05);
+  input?.setBallWaiting(ballWaiting);
+  ui.update({ ...game.state, ballWaiting }, game.messages);
 }
 
 // ---- Boot -----------------------------------------------------------------------------------
@@ -201,7 +220,7 @@ async function boot() {
   resize();
   addEventListener('resize', () => !photoMode && resize());
 
-  createInput(canvas, {
+  input = createInput(canvas, {
     flipper: (side, on) => { if (!photoMode && !paused) { world.setFlipper(side, on && game.state.phase === 'play' && !game.state.tilt); } },
     plunger: pull => { if (!paused && !photoMode) world.setPlunger(pull); },
     launch: () => { if (!paused && !photoMode) world.releasePlunger(); },
@@ -209,7 +228,7 @@ async function boot() {
     start: () => { if (game.state.phase !== 'play') startGame(); else if (paused) setPaused(false); },
     photo: togglePhoto,
     pause: () => (photoMode ? togglePhoto() : setPaused(!paused)),
-    camera: () => { if (!photoMode) { view = (view + 1) % VIEWS.length; camera.fov = VIEWS[view].fov; camera.updateProjectionMatrix(); } },
+    camera: nextCamera,
   });
   document.addEventListener('visibilitychange', () => document.hidden && setPaused(true));
 
