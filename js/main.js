@@ -7,7 +7,7 @@ import { createRules } from './rules.js';
 import { createMaterials } from './scene/materials.js';
 import { createTable } from './scene/table.js';
 import { createBall } from './scene/ball.js';
-import { paintPlayfield } from './scene/art.js';
+import { paintPlayfield, applyArt } from './scene/art.js';
 import { createPlay } from './render/play.js';
 import { createPhoto } from './render/photo.js';
 import { createUI } from './ui.js';
@@ -208,6 +208,7 @@ async function boot() {
   ui.setLoading(0.65, 'Building the table');
   await new Promise(r => setTimeout(r));
   table = createTable(mats);
+  applyArt(table, { anisotropy: renderer.capabilities.getMaxAnisotropy(), scale: big ? 1 : 0.5 });
   scene.add(table.root);
   scene.updateMatrixWorld(true);
   world = createPhysics({ seed: query.has('seed') ? +query.get('seed') : (Math.random() * 2 ** 31) | 0 });
