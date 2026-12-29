@@ -1,1 +1,32 @@
-{}
+{
+ "wood": {
+  "diff": "ash_veneer_diff.jpg",
+  "nor": "ash_veneer_nor.jpg",
+  "rough": "ash_veneer_rough.jpg",
+  "disp": "ash_veneer_disp.jpg",
+  "ao": "ash_veneer_ao.jpg",
+  "sizeM": 1.0,
+  "rotate": true
+ },
+ "cabinet": {
+  "nor": "oak_veneer_05_nor.jpg",
+  "rough": "oak_veneer_05_rough.jpg",
+  "sizeM": 1.0,
+  "rotate": true
+ },
+ "leather": {
+  "diff": "brown_leather_diff.jpg",
+  "nor": "brown_leather_nor.jpg",
+  "rough": "brown_leather_rough.jpg",
+  "disp": "brown_leather_disp.jpg",
+  "ao": "brown_leather_ao.jpg",
+  "sizeM": 0.4,
+  "dispM": 0.0003
+ },
+ "ball": {
+  "nor": "rusty_metal_sheet_nor.jpg",
+  "rough": "rusty_metal_sheet_rough.jpg",
+  "disp": "rusty_metal_sheet_disp.jpg",
+  "sizeM": 0.12
+ }
+}
