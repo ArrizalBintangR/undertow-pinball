@@ -114,12 +114,15 @@ float ballCaustic( const in vec3 p, const in vec3 c, const in vec3 n ) {
 			float h = max( dot( v, pn ), 0.0 );
 			// Contact shadow under the ball for every light, tight enough to pin it to the wood.
 			vec3 lat = v - pn * dot( v, pn );
-			contact *= 1.0 - uBallAO * 0.62 * uBalls[ i ].w * ( 1.0 - smoothstep( 0.35, 1.75, length( lat ) * ${(1 / BALL.r).toFixed(3)} ) ) * ( 1.0 - smoothstep( 1.2, 3.0, h * ${(1 / BALL.r).toFixed(3)} ) );
+			float reach = length( lat ) * ${(1 / BALL.r).toFixed(3)};
+			contact *= 1.0 - uBallAO * 0.24 * uBalls[ i ].w * ( 1.0 - smoothstep( 1.0, 5.0, reach ) );                    // wide falloff separates it from pale art
+			contact *= 1.0 - uBallAO * 0.78 * uBalls[ i ].w * ( 1.0 - smoothstep( 0.55, 2.1, reach ) ) * ( 1.0 - smoothstep( 1.2, 3.0, h * ${(1 / BALL.r).toFixed(3)} ) );
 			// Cosine weighted solid angle of a sphere above a plane.
 			occ *= 1.0 - uBallAO * uBalls[ i ].w * clamp( h * ${(BALL.r * BALL.r).toExponential(6)} / ( d2 * sqrt( d2 ) ), 0.0, 1.0 );
 			caus += uBalls[ i ].w * ballCaustic( vPlayWorld, uBalls[ i ].xyz, pn );
 		}
-		reflectedLight.indirectDiffuse *= occ * contact; reflectedLight.directDiffuse *= contact;
+		// A little under the physical albedo: white ink must stay below the steel's highlights.
+		reflectedLight.indirectDiffuse *= occ * contact * 0.84; reflectedLight.directDiffuse *= contact * 0.84;
 		vec3 wood = diffuseColor.rgb * ( 1.0 - metalnessFactor ) * RECIPROCAL_PI;
 		if ( caus > 0.0 && uBallCaustic > 0.0 ) {
 			vec3 kl = uKeyPos - vPlayWorld; float k2 = dot( kl, kl );
@@ -132,6 +135,13 @@ float ballCaustic( const in vec3 p, const in vec3 c, const in vec3 n ) {
 			reflectedLight.directDiffuse += wood * texture2D( uLampMap, luv ).rgb * uLampGain * occ;
 		}
 	}`);
+
+  // The cover glass lies between the player and everything. Keep its glints, but not a grey veil of dust and dim room.
+  table.root.traverse(o => {
+    if (!o.isMesh || !/glass/i.test(o.material?.name || '') || /backglass/i.test(o.material.name)) return;
+    extend(o.material, 'glass', {}, '', null, `
+	reflectedLight.directDiffuse *= 0.2; reflectedLight.indirectDiffuse *= 0.2; reflectedLight.indirectSpecular *= 0.35;`);
+  });
 
   // ---- What the mirror views skip: the wood itself, glass and other transmissive or marked meshes --------------------
   const hideMirror = [], hideCube = [];
@@ -245,9 +255,9 @@ vec3 ballStudio( const in vec3 viewDir, const in vec3 nrm ) {
 	vec3 l = normalize( uKeyPos - vPlayWorld );
 	float up = dot( r, uPlane.xyz ), nv = saturate( dot( nrm, viewDir ) );
 	float box = smoothstep( 0.30, 0.62, up ) * ( 0.75 + 0.25 * smoothstep( 0.62, 1.0, up ) );
-	float key = smoothstep( 0.955, 0.985, dot( r, l ) );
+	float key = smoothstep( 0.925, 0.975, dot( r, l ) );
 	float rim = pow( 1.0 - nv, 2.5 ) * smoothstep( - 0.75, 0.2, up );
-	return uLift * ( vec3( 0.92, 1.0, 1.04 ) * box * 0.95 + vec3( 1.0, 0.95, 0.86 ) * key * 9.0 + vec3( 0.90, 1.0, 1.05 ) * rim * 1.6 );
+	return uLift * ( vec3( 0.92, 1.0, 1.04 ) * box * 2.6 + vec3( 1.0, 0.95, 0.86 ) * key * 34.0 + vec3( 0.90, 1.0, 1.05 ) * rim * 2.4 );
 }`, /* glsl */`
 	#ifdef RE_IndirectSpecular
 	if ( uCubeOn > 0.0 ) {

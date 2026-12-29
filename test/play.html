@@ -97,7 +97,7 @@ if (Q.has('only')) for (const n of names) play.settings[n] = get('only').split('
 for (const n of get('off', '').split(',')) if (n) play.settings[n] = false;
 play.setQuality(get('tier', 'high'));
 play.setSize(innerWidth, innerHeight, +get('dpr', 1));
-await play.warmup();
+await play.warmup({ balls });
 await new Promise(r => setTimeout(r, 300));   // SMAA lookup images
 const info = { balls, flash: +get('flash', 0), paused: false };
 window.__play = play; window.__r = renderer; window.__balls = balls;

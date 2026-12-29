@@ -59,7 +59,7 @@ void main() {
 			}
 			float mu = dot( - l, - ray ), g = 0.45;               // forward scattering dust
 			float phase = 0.0796 * ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * mu, 1.5 );
-			float rise = smoothstep( 0.35, - 0.45, p.z );          // clears towards the player, so the lower playfield keeps its blacks
+			float rise = smoothstep( 0.12, - 0.42, p.z );          // clears towards the player, so the lower playfield keeps its blacks
 			float wisp = 0.75 + 0.25 * sin( p.x * 17.0 + uTime * 0.21 + 2.0 * sin( p.y * 11.0 - uTime * 0.13 ) ) * sin( p.z * 13.0 - uTime * 0.17 );
 			sum += cookie * ( lit * cone * phase * wisp * rise * exp( - max( p.y, 0.0 ) * 1.2 ) / l2 );
 		}

@@ -15,7 +15,7 @@ import * as S from './shaders.js';
 
 const V = v => ({ value: v });
 const SHUTTER = 0.5 / 60;                 // seconds the film is exposed: 180 degrees at 60 fps
-const DRAW_ORDER_GLASS = /glass/i;
+const GLASS = /glass/i;
 
 export function createPlay({ renderer, scene, camera, table, envMap, lightmap }) {
   // Real switches, read every frame. `auto` lets the renderer lower tier and resolution by itself.
@@ -45,7 +45,7 @@ export function createPlay({ renderer, scene, camera, table, envMap, lightmap })
 
   const refl = createReflections({ renderer, scene, table, keyLight: key });
   scene.traverse(o => {                    // a sheet of glass must not own the depth buffer: AO, haze and focus look through it
-    if (o.isMesh && (DRAW_ORDER_GLASS.test(o.name) || DRAW_ORDER_GLASS.test(o.material?.name || '')) && o.material.transparent) o.material.depthWrite = false;
+    if (o.isMesh && (GLASS.test(o.name) || GLASS.test(o.material?.name || '')) && o.material.transparent) o.material.depthWrite = false;
   });
 
   // ---- Targets ----------------------------------------------------------------------------------------------------------
@@ -66,7 +66,7 @@ export function createPlay({ renderer, scene, camera, table, envMap, lightmap })
   const volume = new Fullscreen('play.volume', S.VOLUME, {
     ...depth, tShadow: V(null), tCookie: V(cookieRT.texture), uInvViewProj: V(new THREE.Matrix4()), uShadowMatrix: V(key.shadow.matrix), uCam: V(new THREE.Vector3()),
     uKeyPos: refl.uniforms.uKeyPos, uKeyDir: refl.uniforms.uKeyDir, uKeyColor: refl.uniforms.uKeyColor, uKeyCone: refl.uniforms.uKeyCone,
-    uDensity: V(0.07), uShadowOn: V(1), uTime: time, uSteps: V(16),
+    uDensity: V(0.18), uShadowOn: V(1), uTime: time, uSteps: V(16),
   });
   const resolve = new Fullscreen('play.resolve', S.RESOLVE, {
     ...depth, tColor: V(sceneRT.texture), tAO: V(null), tAODepth: V(null), tVol: V(volRT.texture), tVel: V(velRT.texture), uTexel: texel,
@@ -276,7 +276,7 @@ export function createPlay({ renderer, scene, camera, table, envMap, lightmap })
     if (useVol) {
       volume.u.tShadow.value = key.shadow.map.depthTexture; volume.u.uInvViewProj.value.copy(inv);
       volume.u.uCam.value.setFromMatrixPosition(camera.matrixWorld); volume.u.uSteps.value = tier.vol;
-      volume.u.uShadowOn.value = settings.shadows ? 1 : 0; volume.u.uDensity.value = 0.07 * (1 + flash * 0.35);
+      volume.u.uShadowOn.value = settings.shadows ? 1 : 0; volume.u.uDensity.value = 0.18 * (1 + flash * 0.35);
       volume.render(renderer, volRT);
     }
     resolve.u.uVol.value = useVol ? 1 : 0;
@@ -322,9 +322,11 @@ export function createPlay({ renderer, scene, camera, table, envMap, lightmap })
   }
   const clearColor = new THREE.Color();
 
-  // Builds every program up front without blocking, so nothing hitches during play.
-  async function warmup() {
+  // Builds every program up front, without blocking where the driver compiles in parallel. Pass the frame info so the
+  // ball's own material is ready too.
+  async function warmup(info = {}) {
     if (!w) applySize();
+    if (info.balls?.[0]?.isMesh) refl.adoptBalls(info.balls);
     const rt = renderer.getRenderTarget();
     refl.collect();
     renderer.setRenderTarget(sceneRT);
@@ -333,6 +335,7 @@ export function createPlay({ renderer, scene, camera, table, envMap, lightmap })
     renderer.setRenderTarget(null); final.compile(renderer);
     renderer.setRenderTarget(rt);
     await world;
+    render(0, info); haveFrame = false;       // the remaining library passes compile on first use
   }
 
   function setSize(cw, ch, dpr = 1) { css = { w: Math.max(2, Math.floor(cw)), h: Math.max(2, Math.floor(ch)), dpr }; applied = ''; applySize(); haveFrame = false; }

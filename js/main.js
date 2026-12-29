@@ -217,7 +217,9 @@ async function boot() {
   ui.setLoading(0.8, 'Warming up the renderer');
   play = createPlay({ renderer, scene, camera, table, envMap, lightmap });
   photo = createPhoto({ renderer, mats });
-  if (query.has('q')) play.setQuality(query.get('q'));
+  // Phones and tablets start on a lighter tier; a tier saved in the settings panel is replayed later and wins.
+  const start = query.get('q') || (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
+  play.setQuality(start); ui.setSettings({ quality: start });
   resize();
   addEventListener('resize', () => !photoMode && resize());
 
@@ -234,6 +236,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => document.hidden && setPaused(true));
 
   window.__game = { world, game, get play() { return play; }, get photo() { return photo; }, tick, scene, camera, togglePhoto, startGame, setPaused, renderer, setView: i => { view = i; layoutCamera(); moveCamera(0, true); } };
+  await play.warmup(info);
   ui.setLoading(1, 'Ready');
   if (query.has('manual')) { tick(1 / 60); play.render(1 / 60, info); window.__render = dt => play.render(dt, info); }
   else { last = performance.now(); requestAnimationFrame(frame); }
