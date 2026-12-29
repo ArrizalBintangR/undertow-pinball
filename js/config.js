@@ -29,9 +29,12 @@ export const WALLS = [
   { id: 'railL',   kind: 'wall', t: 0, pts: [[-0.250, 0], [-0.250, 0.807]] },
   { id: 'railR',   kind: 'wall', t: 0, pts: [[0.250, 0], [0.250, 0.807]] },
   { id: 'divider', kind: 'wall', t: 0.008, pts: [[0.208, 0], [0.208, 0.790]] },
-  { id: 'inL',  kind: 'wire', t: 0.004, pts: [[-0.209, 0.300], [-0.209, 0.225], [-0.124, 0.179]] },
-  { id: 'inR',  kind: 'wire', t: 0.004, pts: [[-0.209, 0.300], [-0.209, 0.225], [-0.124, 0.179]].map(mp) },
-  { id: 'orbit', kind: 'wire', t: 0.004, pts: [[-0.205, 0.600], [-0.205, 0.700]] },
+  { id: 'inL',  kind: 'wire', t: 0.004, pts: [[-0.209, 0.300], [-0.209, 0.2305], [-0.124, 0.1845]] },
+  { id: 'inR',  kind: 'wire', t: 0.004, pts: [[-0.209, 0.300], [-0.209, 0.2305], [-0.124, 0.1845]].map(mp) },
+  { id: 'orbit', kind: 'wire', t: 0.004, pts: [[-0.196, 0.615], [-0.196, 0.700]] },
+  { id: 'bank', kind: 'wall', t: 0, pts: [[-0.250, 0.605], [-0.240, 0.575], [-0.240, 0.425]] },   // behind the drop targets
+  { id: 'deflL', kind: 'wire', t: 0.004, pts: [[-0.240, 0.425], [-0.220, 0.365], [-0.220, 0.350], [-0.250, 0.325]] },   // keep balls off the outlanes
+  { id: 'deflR', kind: 'wire', t: 0.004, pts: [[-0.240, 0.425], [-0.220, 0.365], [-0.220, 0.350], [-0.250, 0.325]].map(mp) },
   ...[-0.097, -0.047, 0.003, 0.053].map((x, i) => ({ id: `lane${i}`, kind: 'wire', t: 0.005, pts: [[x, 0.845], [x, 0.895]] })),
 ];
 
@@ -59,15 +62,15 @@ export const ROLLOVERS = [
   { id: 'outR', x: 0.1845, y: 0.250, r: 0.013 }, { id: 'inlaneR', x: 0.1445, y: 0.280, r: 0.013 },
 ];
 
-export const SPINNER = { id: 'spinner', a: [-0.250, 0.650], b: [-0.205, 0.650], h: 0.030 };
+export const SPINNER = { id: 'spinner', a: [-0.250, 0.650], b: [-0.196, 0.650], h: 0.030 };
 
 // Clear acrylic ramp. A ball crossing `mouth` moving up faster than minV rides `path` ([x, y, height of the ramp floor]),
 // then drops into the right inlane. `foot` is the solid footprint at playfield level: a collider except for the mouth edge
 // foot[0]->foot[1]; a slow ball that enters the mouth rolls back out of it.
 export const RAMP = {
   id: 'ramp', width: 0.040, wall: 0.020, thickness: 0.003, minV: 1.15, exitV: 0.45,
-  mouth: { a: [0.086, 0.455], b: [0.134, 0.455] },
-  foot: [[0.086, 0.455], [0.134, 0.455], [0.152, 0.580], [0.129, 0.612], [0.106, 0.580]],
+  mouth: { a: [0.081, 0.455], b: [0.139, 0.455] },
+  foot: [[0.081, 0.455], [0.139, 0.455], [0.152, 0.580], [0.129, 0.612], [0.106, 0.580]],
   path: [[0.110, 0.455, 0], [0.119, 0.510, 0.012], [0.130, 0.580, 0.036], [0.139, 0.660, 0.060], [0.142, 0.720, 0.070],
          [0.152, 0.760, 0.073], [0.170, 0.772, 0.073], [0.185, 0.755, 0.071], [0.187, 0.700, 0.068], [0.187, 0.560, 0.059],
          [0.184, 0.440, 0.050], [0.170, 0.390, 0.046], [0.150, 0.355, 0.040], [0.1445, 0.335, 0.036]],
@@ -94,8 +97,8 @@ export const INSERTS = [
 
 // General illumination: small warm bulbs standing on the playfield (height h of the filament).
 export const GI_BULBS = [
-  [-0.150, 0.262], [0.106, 0.262], [-0.236, 0.590], [0.196, 0.620], [-0.150, 0.930], [0.110, 0.930], [-0.240, 0.420], [0.196, 0.430],
-].map(([x, y]) => ({ x, y, h: 0.022, color: '#ffb469', lumens: 9 }));
+  [-0.150, 0.262], [0.106, 0.262], [-0.2445, 0.500], [0.128, 0.575], [-0.097, 0.870, 0.034], [0.053, 0.870, 0.034], [-0.237, 0.368], [0.193, 0.368],
+].map(([x, y, h = 0.022]) => ({ x, y, h, color: '#ffb469', lumens: 9 }));
 
 // Cabinet: outer body around the playfield.
 export const CABINET = {
