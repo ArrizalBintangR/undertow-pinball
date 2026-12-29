@@ -1,0 +1,86 @@
+{
+  "w": 512,
+  "h": 1063,
+  "range": 37.25,
+  "rgb": "playfield_gi.png",
+  "m": "playfield_gi_m.png",
+  "bulbs": {
+    "range": 31.75,
+    "rgb": "playfield_bulbs.png",
+    "m": "playfield_bulbs_m.png"
+  },
+  "caustics": {
+    "range": 21.5,
+    "rgb": "playfield_caustics.png",
+    "m": "playfield_caustics_m.png"
+  },
+  "ao": "playfield_ao.png",
+  "units": "irradiance E (not divided by PI), linear Rec.709, in three.js lightMap convention: outgoing diffuse = albedo / PI * E. Decode E = rgb * m * range with no colour space conversion.",
+  "assumes": {
+    "KEY_LIGHT": {
+      "position": [
+        -0.7,
+        1.15,
+        0.2
+      ],
+      "target": [
+        0,
+        0,
+        -0.05
+      ],
+      "radius": 0.08,
+      "angle": 0.55,
+      "penumbra": 0.6,
+      "intensity": 13,
+      "color": "#fff0dc"
+    },
+    "ENV_LIGHT": {
+      "hdr": "circus_arena_1k.hdr",
+      "intensity": 0.5,
+      "rotationY": 0
+    },
+    "LUX_PER_UNIT": 40,
+    "BULB_RADIUS": 0.0027,
+    "bulbIntensity": {
+      "lumens": 9,
+      "value": 0.017905
+    }
+  },
+  "layers": {
+    "playfield_gi": "environment diffuse with occlusion + all bounces + GI bulbs at lamp 1 + caustics (key and bulbs via acrylic and metal). Excludes the direct key light and dynamic meshes.",
+    "playfield_bulbs": "GI bulb share of playfield_gi. For lamp level g: E = gi - (1 - g) * bulbs.",
+    "playfield_caustics": "the caustic share of playfield_gi (key + bulbs). Photo mode seeds its photon map with it; the play renderer does not need it.",
+    "ao": "cosine weighted hemisphere visibility, smoothstep to 0.12 m; already contained in playfield_gi, meant for the real-time specular environment."
+  },
+  "meanIrradiance": {
+    "gi": [
+      2.522,
+      1.421,
+      1.074
+    ],
+    "bulbs": [
+      1.056,
+      0.457,
+      0.134
+    ],
+    "caustics": [
+      0.45,
+      0.342,
+      0.239
+    ],
+    "keyDirectExcluded": [
+      3.819,
+      3.328,
+      2.733
+    ]
+  },
+  "bake": {
+    "geometry": "js/scene/table.js",
+    "triangles": 611034,
+    "spp": 24,
+    "bounces": 6,
+    "photons": 40000000,
+    "seconds": 277,
+    "configHash": "c0047c96b6"
+  }
+}

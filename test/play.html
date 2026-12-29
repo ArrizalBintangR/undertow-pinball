@@ -1,0 +1,122 @@
+<!DOCTYPE html><meta charset="utf-8"><title>play renderer test</title>
+<!-- Flags: tier=low|medium|high|ultra  off=ao,dof,...  only=ao,...  mats=stub|real  scene=table|stand  ball=x,y  v=vx,vy (m/s)  flip=1
+     cam=player|top|low|ball|macro  frames=n  lamps=0..1  bake=1  multi=1  show=<debug target>  live=1 (run in real time with fps) -->
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}#hud{position:fixed;left:8px;top:8px;font:12px monospace;color:#fff}</style>
+<canvas id="c"></canvas><div id="hud"></div>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three-addons":"../vendor/addons.js","three-mesh-bvh":"../vendor/three-mesh-bvh.js","postprocessing":"../vendor/postprocessing.js","n8ao":"../vendor/n8ao.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { HDRLoader } from 'three-addons';
+import { BALL, BUMPERS, FIELD, FLIPPERS, INSERTS, WALLS, toLocal } from '../js/config.js';
+import { ENV_LIGHT } from '../js/render/keylight.js';
+import { createPlay } from '../js/render/play.js';
+const Q = new URLSearchParams(location.search), get = (k, d) => Q.get(k) ?? d;
+const pair = (k, d) => get(k, d).split(',').map(Number);
+
+const P = (name, o) => new THREE.MeshPhysicalMaterial({ name, ...o });
+function stubMats() {
+  const metal = (name, color, roughness, o) => P(name, { color, metalness: 1, roughness, ...o });
+  const m = {
+    playfield: P('playfield', { color: '#b98f5e', roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.07, map: grid() }),
+    wood: P('wood', { color: '#4a2c18', roughness: 0.5, clearcoat: 0.4 }), cabinet: P('cabinet', { color: '#0b3b3f', roughness: 0.35, clearcoat: 0.8 }),
+    brushedSteel: metal('brushedSteel', '#b8bcc0', 0.32), chrome: metal('chrome', '#e8eaee', 0.06), brass: metal('brass', '#c79a4e', 0.2),
+    rubber: P('rubber', { color: '#1a1a1a', roughness: 0.75 }), plastic: P('plastic', { color: '#ff5a3c', roughness: 0.25, clearcoat: 1 }),
+    bumperCap: P('bumperCap', { color: '#f1e6d0', roughness: 0.25, clearcoat: 1, emissive: '#ff8a5c', emissiveIntensity: 0.1 }),
+    insert: c => P('insert', { color: c, roughness: 0.2, clearcoat: 1, emissive: c, emissiveIntensity: 0.02 }),
+    acrylic: P('acrylic', { color: '#ffffff', transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }),
+    glass: P('glass', { color: '#ffffff', transparent: true, opacity: 0.04, roughness: 0.02 }), target: P('target', { color: '#ff5a3c', roughness: 0.4 }),
+    leather: P('leather', { color: '#2a1a12', roughness: 0.7 }), bulb: P('bulb', { color: '#ffffff', transparent: true, opacity: 0.35, roughness: 0.3, emissive: '#ffb469', emissiveIntensity: 1 }),
+    ball: metal('ball', '#dfe3e8', 0.045), blackMetal: metal('blackMetal', '#202224', 0.45),
+  };
+  return m;
+}
+function grid() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 1062; const g = c.getContext('2d');
+  g.fillStyle = '#c9a677'; g.fillRect(0, 0, 512, 1062);
+  for (let i = 0; i < 60; i++) { g.fillStyle = ['#0b3b3f', '#ff5a3c', '#f1e6d0', '#b98a45', '#7fe3d0'][i % 5]; g.globalAlpha = 0.75; const a = i * 2.4, r = 30 + i * 8; g.beginPath(); g.arc(256 + Math.cos(a) * r * 0.5, 531 + Math.sin(a) * r, 14 + i % 7 * 4, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// Same scale as the real table: wood, rails, bumpers, flippers, posts, inserts.
+function standIn(M) {
+  const root = new THREE.Group(), playfield = new THREE.Group(); playfield.rotation.x = FIELD.pitch; root.add(playfield);
+  const add = (g, m, x, y, h, name) => { const o = new THREE.Mesh(g, m); o.name = name; o.position.set(...toLocal(x, y, h)); o.castShadow = o.receiveShadow = true; playfield.add(o); return o; };
+  const s = add(new THREE.PlaneGeometry(FIELD.W, FIELD.L).rotateX(-Math.PI / 2), M.playfield, 0, FIELD.L / 2, 0, 'playfieldSurface'); s.castShadow = false;
+  for (const w of WALLS) for (let i = 1; i < w.pts.length; i++) { const [a, b] = [w.pts[i - 1], w.pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), wire = w.kind === 'wire';
+    const o = add(new THREE.BoxGeometry(l, wire ? 0.004 : 0.03, Math.max(w.t, 0.004)), wire ? M.chrome : M.wood, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, wire ? 0.012 : 0.015, w.id + i); o.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+  for (const b of BUMPERS) { add(new THREE.CylinderGeometry(b.r, b.r, 0.03, 48), M.plastic, b.x, b.y, 0.016, b.id); add(new THREE.SphereGeometry(b.r * 1.1, 48, 24, 0, 7, 0, 1.4).scale(1, 0.4, 1), M.bumperCap, b.x, b.y, 0.036, b.id + 'cap'); }
+  const flip = (f, dir) => { const g = new THREE.Group(); g.position.set(...toLocal(f.x, f.y, 0.016)); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, FLIPPERS.length, 8, 24).rotateZ(Math.PI / 2).translate(dir * FLIPPERS.length / 2, 0, 0), M.plastic); m.castShadow = m.receiveShadow = true; g.add(m); playfield.add(g); return g; };
+  const dynamic = { flipperL: flip(FLIPPERS.left, 1), flipperR: flip(FLIPPERS.right, -1) }, inserts = {};
+  for (const n of INSERTS) inserts[n.key] = add(new THREE.CylinderGeometry(n.r, n.r, 0.001, 32), M.insert(n.color), n.x, n.y, 0, 'insert_' + n.key);
+  return { root, playfield, dynamic, lights: [], inserts, setLamps(l) { for (const k in inserts) inserts[k].material.emissiveIntensity = 0.02 + 3.2 * (l[k] ?? 0); }, sync(w) { dynamic.flipperL.rotation.y = w.flippers.left.angle; dynamic.flipperR.rotation.y = -w.flippers.right.angle; } };
+}
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, preserveDrawingBuffer: true });
+renderer.debug.onShaderError = (gl, prog, vs, fs) => console.error('SHADER', gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), (gl.getShaderInfoLog(fs) || '').slice(0, 1500));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 30);
+const env = await new HDRLoader().loadAsync('../assets/hdr/' + ENV_LIGHT.hdr); env.mapping = THREE.EquirectangularReflectionMapping;
+
+let mats, createBall = m => new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 96, 64), m.ball), lightmap = null;
+if (get('mats', 'stub') === 'real') {
+  mats = await (await import('../js/scene/materials.js')).createMaterials({ maxAnisotropy: 8, onProgress() {} });
+  ({ createBall } = await import('../js/scene/ball.js'));
+  const art = document.createElement('canvas'); art.width = 1024; art.height = Math.round(1024 * FIELD.L / FIELD.W);
+  await import('../js/scene/art.js').then(m => m.paintPlayfield(art), () => art.getContext('2d').drawImage(grid().image, 0, 0, art.width, art.height)); mats.setPlayfieldArt(art);
+  if (Q.has('bake')) {
+    const meta = await (await fetch('../assets/bake/bake.json')).json(), L = new THREE.TextureLoader(), ld = f => L.loadAsync('../assets/bake/' + f);
+    lightmap = { rgb: await ld('playfield_gi.png'), m: await ld('playfield_gi_m.png'), range: meta.range };
+    if (meta.bulbs) lightmap.bulbs = { rgb: await ld(meta.bulbs.rgb), m: await ld(meta.bulbs.m), range: meta.bulbs.range };
+    mats.setLightmap(lightmap.rgb, lightmap.m, lightmap.range, lightmap.bulbs);
+  }
+} else mats = stubMats();
+const table = get('scene', 'stand') === 'table' ? (await import('../js/scene/table.js')).createTable(mats) : standIn(mats);
+scene.add(table.root); scene.updateMatrixWorld(true);
+
+const [bx, by] = pair('ball', '-0.02,0.40'), [vx, vy] = pair('v', '0,0'), up = Q.has('flip');
+const spots = [[bx, by]]; if (Q.has('multi')) spots.push([0.06, 0.52], [-0.13, 0.60]);
+const balls = spots.map(() => { const m = createBall(mats); m.castShadow = m.receiveShadow = true; m.name = 'ball'; table.playfield.add(m); return m; });
+const place = back => {
+  balls.forEach((m, i) => m.position.set(...toLocal(spots[i][0] - vx * back, spots[i][1] - vy * back, BALL.r)));
+  const a = up ? FLIPPERS.rest + (FLIPPERS.up - FLIPPERS.rest) * Math.max(0, 1 - back * 60 * 0.45) : FLIPPERS.rest;
+  table.sync({ balls: [], flippers: { left: { angle: a, omega: 0 }, right: { angle: a, omega: 0 } }, drops: [0, 0, 0, 0].map(() => ({ down: false })), spinner: { angle: 0 }, plunger: { pull: 0 }, gate: { angle: 0 } });
+};
+const L = +get('lamps', 0.6), lamps = { gi: 1 }; INSERTS.forEach((n, i) => lamps[n.key] = i % 2 ? L : L * 0.3); lamps.bump0 = L; table.setLamps(lamps);
+
+const ballW = new THREE.Vector3(...toLocal(bx, by, BALL.r)).applyMatrix4(table.playfield.matrixWorld);
+const cams = {
+  player: [[0, 0.86, 1.02], [0, -0.03, 0.02], 40], top: [[0, 1.62, 0.3], [0, 0, 0], 38], low: [[-0.3, 0.34, 0.72], [0.02, 0, 0.02], 42],
+  ball: [ballW.clone().add(new THREE.Vector3(-0.05, 0.13, 0.17)).toArray(), ballW.toArray(), 40], macro: [ballW.clone().add(new THREE.Vector3(0.01, 0.045, 0.075)).toArray(), ballW.toArray(), 40],
+};
+const [eye, at, fov] = cams[get('cam', 'player')];
+camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(...eye); camera.lookAt(...at); camera.updateMatrixWorld();
+
+const play = createPlay({ renderer, scene, camera, table, envMap: env, lightmap });
+play.settings.auto = Q.has('live');
+const names = ['ao', 'shadows', 'caustics', 'volumetrics', 'reflections', 'dof', 'motionBlur', 'bloom', 'grain', 'ca', 'vignette', 'grading'];
+if (Q.has('only')) for (const n of names) play.settings[n] = get('only').split(',').includes(n);
+for (const n of get('off', '').split(',')) if (n) play.settings[n] = false;
+play.setQuality(get('tier', 'high'));
+play.setSize(innerWidth, innerHeight, +get('dpr', 1));
+await play.warmup();
+await new Promise(r => setTimeout(r, 300));   // SMAA lookup images
+const info = { balls, flash: +get('flash', 0), paused: false };
+window.__play = play; window.__r = renderer; window.__balls = balls;
+
+if (Q.has('live')) {
+  let last = performance.now(), n = 0, t0 = last; const hud = document.getElementById('hud');
+  const loop = now => { requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const s = now / 1000; spots[0][0] = 0.12 * Math.sin(s * 1.7); spots[0][1] = 0.45 + 0.2 * Math.sin(s * 2.3); place(0); play.render(dt, info);
+    if (++n === 30) { hud.textContent = `${(30000 / (now - t0)).toFixed(0)} fps ${JSON.stringify(play.quality)}`; n = 0; t0 = now; } };
+  requestAnimationFrame(loop); window.__ready = true;
+} else {
+  const dt = 1 / 60, frames = +get('frames', 2);
+  for (let i = frames - 1; i >= 0; i--) { place(i * dt); play.render(i === frames - 1 ? 0.1 : dt, info); }
+  if (Q.has('show')) {     // raw look at an intermediate target
+    const src = get('show') === 'shadow' ? play.keyLight.shadow.map.depthTexture : get('show') === 'ao' ? play.debug.ao.writeTargetInternal.texture : play.debug[get('show')].texture, mat = new THREE.MeshBasicMaterial({ map: src, toneMapped: false }); const s2 = new THREE.Scene(); s2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    renderer.setRenderTarget(null); renderer.autoClear = true; renderer.render(s2, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+  }
+  const gl = renderer.getContext(), e = gl.getError(); if (e) console.error('GL error', e);
+  console.log('drawn', JSON.stringify(play.quality), 'calls', renderer.info.render.calls, 'programs', renderer.info.programs.length);
+  window.__ready = true;
+}
+</script>

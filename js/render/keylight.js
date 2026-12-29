@@ -2,7 +2,7 @@
 // Units: one unit of irradiance = LUX_PER_UNIT lux; radiance follows three.js conventions (diffuse out = albedo / PI * E).
 // Pure data: no DOM or three.js import.
 
-export const LUX_PER_UNIT = 125;
+export const LUX_PER_UNIT = 40;       // a dim arcade: the key gives about 150 lux, so 9 lm bulbs read as warm pools
 
 // A round softbox above the player's left shoulder. World space (metres), playfield centre is the origin.
 // intensity is in three.js SpotLight units (candela / LUX_PER_UNIT): irradiance at distance d is intensity * cos / d^2, no `distance`, decay 2.

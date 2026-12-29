@@ -1,0 +1,59 @@
+<!DOCTYPE html><meta charset="utf-8"><title>photo mode test</title>
+<!-- Flags: n=samples  cam=player|top|low|ball|macro  ball=x,y  fog=0|1  f=fStop  lamps=0..1  gi=0..1  photons=ms  denoise=0..1  caustics=0  exit=1 (leak check)  live=1 -->
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}#hud{position:fixed;left:8px;top:8px;font:12px monospace;color:#fff}</style>
+<canvas id="c"></canvas><div id="hud"></div>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three-addons":"../vendor/addons.js","three-mesh-bvh":"../vendor/three-mesh-bvh.js","three-gpu-pathtracer":"../vendor/three-gpu-pathtracer.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { HDRLoader } from 'three-addons';
+import { BALL, FIELD, INSERTS, toLocal } from '../js/config.js';
+import { ENV_LIGHT } from '../js/render/keylight.js';
+import { createPhoto } from '../js/render/photo.js';
+import { createTable } from '../js/scene/table.js';
+const Q = new URLSearchParams(location.search), get = (k, d) => Q.get(k) ?? d, num = (k, d) => +get(k, d);
+const canvas = document.getElementById('c'), hud = document.getElementById('hud');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
+const env = await new HDRLoader().loadAsync('../assets/hdr/' + ENV_LIGHT.hdr); env.mapping = THREE.EquirectangularReflectionMapping;
+
+const P = (name, color, o = {}) => new THREE.MeshPhysicalMaterial({ name, color, roughness: 0.4, ...o });
+function plain() {
+  const metal = (n, c, roughness) => P(n, c, { metalness: 1, roughness });
+  const m = { playfield: P('playfield', '#8a6f4c', { clearcoat: 1, clearcoatRoughness: 0.05 }), wood: P('wood', '#5a3820', { clearcoat: 0.5 }), cabinet: P('cabinet', '#0b3b3f', { clearcoat: 1 }), brushedSteel: metal('brushedSteel', '#b8bcc0', 0.28),
+    chrome: metal('chrome', '#e8eaee', 0.05), brass: metal('brass', '#c79a4e', 0.2), rubber: P('rubber', '#d9ccb2', { roughness: 0.7 }), plastic: P('plastic', '#e8dcc2', { clearcoat: 1 }), bumperCap: P('bumperCap', '#ff5a3c', { clearcoat: 1 }),
+    acrylic: P('acrylic', '#f4fbf9', { roughness: 0.01, transmission: 1, ior: 1.49, thickness: 0.003, attenuationDistance: 0.4, attenuationColor: '#bfe8e0' }), glass: P('glass', '#ffffff', { transmission: 1, roughness: 0 }), target: P('target', '#ff5a3c'),
+    leather: P('leather', '#111111'), bulb: P('bulb', '#ffffff'), ball: metal('ball', '#e4e7ea', 0.03), blackMetal: P('blackMetal', '#151719') };
+  return { ...m, insert: c => P('insert', c, { emissive: c, emissiveIntensity: 0.02 }), forPhoto: x => x.clone() };
+}
+let mats, real = false, ballOf = m => { const b = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 96, 64), m.ball); b.name = 'ball'; return b; };
+if (get('mats', 'real') === 'real') try {
+  mats = await (await import('../js/scene/materials.js')).createMaterials({ maxAnisotropy: 4 });
+  const art = document.createElement('canvas'); art.width = 1024; art.height = Math.round(1024 * FIELD.L / FIELD.W);
+  ballOf = (await import('../js/scene/ball.js')).createBall;
+  try { const A = await import('../js/scene/art.js'); A.paintPlayfield(art); mats.setPlayfieldArt?.(art); real = A; } catch (e) { console.warn('no artwork:', e.message); }
+} catch (e) { console.warn('plain materials:', e.message); mats = null; }
+mats ??= plain();
+const table = createTable(mats), scene = new THREE.Scene(); scene.add(table.root); scene.environment = env;
+if (real?.applyArt) { try { await real.applyArt(table, mats); } catch (e) { console.warn("applyArt:", e.message); } }
+const lamps = { gi: num('gi', 1) }; INSERTS.forEach((n, i) => { lamps[n.key] = num('lamps', 0.0) * (i % 2 ? 1 : 0.3); }); for (const b of ['bump0', 'bump1', 'bump2']) lamps[b] = num('lamps', 0) * 0.5; table.setLamps(lamps);
+const [bx, by] = get('ball', '-0.03,0.30').split(',').map(Number), ball = ballOf(mats); ball.position.set(...toLocal(bx, by, BALL.r)); table.playfield.add(ball);
+scene.updateMatrixWorld(true);
+const w = ball.getWorldPosition(new THREE.Vector3());
+const V = { player: [[0, 0.86, 1.02], [0, -0.03, 0.02], 40], top: [[0, 1.62, 0.30], [0, 0, 0], 38], low: [[-0.30, 0.34, 0.72], [0.02, 0, 0.02], 42], ball: [[w.x - 0.07, w.y + 0.10, w.z + 0.24], [w.x + 0.03, w.y, w.z - 0.05], 36], macro: [[w.x - 0.03, w.y + 0.035, w.z + 0.10], [w.x, w.y, w.z], 34], ramp: [[0.02, 0.24, 0.24], [0.13, 0.03, -0.10], 40], bump: [[-0.12, 0.17, 0.02], [-0.02, 0.03, -0.18], 40] }[get('cam', 'player')];
+const camera = new THREE.PerspectiveCamera(V[2], innerWidth / innerHeight, 0.02, 30); camera.position.set(...V[0]); camera.lookAt(...V[1]); camera.updateMatrixWorld();
+
+const mem = () => ({ geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs?.length });
+const photo = window.photo = createPhoto({ renderer, mats }), before = mem();
+photo.setSize(innerWidth, innerHeight, 1); photo.settings.fStop = num('f', 2.8); photo.settings.fog = num('fog', 1) === 1; photo.look.denoise = num('denoise', 1); photo.settings.photonCaustics = num('caustics', 1) === 1; photo.look.exposure = num('exp', 1);
+const t0 = performance.now(), stamp = () => ((performance.now() - t0) / 1000).toFixed(1);
+try {
+  await photo.enter({ scene, camera, table, onProgress: (p, s) => console.log(stamp(), p, s) });
+  const n = num('n', 16); let i;
+  if (get('live')) { const f = () => { i = photo.sample(); hud.textContent = JSON.stringify(i); requestAnimationFrame(f); }; f(); }
+  else do { i = photo.sample(); renderer.getContext().finish(); if (i.error) throw new Error(i.error); await new Promise(r => setTimeout(r)); } while (i.samples < n);
+  console.log(stamp(), JSON.stringify(i));
+  const gl = renderer.getContext(); console.log('gl error', gl.getError());
+  if (get('exit')) { photo.exit(); console.log('before', JSON.stringify(before), 'after', JSON.stringify(mem())); }
+} catch (e) { console.error(e.stack); hud.textContent = e.message; }
+window.__ready = true;
+</script>
