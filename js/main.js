@@ -26,7 +26,7 @@ const audio = createAudio();
 const ui = createUI({
   onStart: startGame,
   onPhoto: togglePhoto,
-  onQuality: q => { play?.setQuality(q); return play?.settings; },
+  onQuality: q => { play?.setQuality(q); fitTextures(q); return play?.settings; },
   onCamera: nextCamera,
   onSetting: applySetting,
 });
@@ -47,6 +47,11 @@ function startGame() {
   audio.resume();
   setPaused(false);
   game.start(world);
+}
+
+// Boot loads 512 px maps; the upper tiers and photo mode swap in the full ones.
+function fitTextures(tier) {
+  return tier === 'high' || tier === 'ultra' || tier === 'photo' ? mats?.setTextureSize(1024) : undefined;
 }
 
 function setPaused(v) {
@@ -122,6 +127,7 @@ async function togglePhoto() {
     else {
       syncScene();
       photoMode = true; input.setMode('photo'); ui.setPhoto({ samples: 0, preparing: true });
+      await fitTextures('photo');
       await photo.enter({ scene, camera, table });
     }
   } catch (e) {
@@ -197,7 +203,7 @@ async function boot() {
   envMap.mapping = THREE.EquirectangularReflectionMapping;
 
   ui.setLoading(0.3, 'Preparing materials');
-  mats = await createMaterials({ maxAnisotropy: renderer.capabilities.getMaxAnisotropy(), onProgress: p => ui.setLoading(0.3 + p * 0.3, 'Preparing materials') });
+  mats = await createMaterials({ size: 512, maxAnisotropy: renderer.capabilities.getMaxAnisotropy(), onProgress: p => ui.setLoading(0.3 + p * 0.3, 'Preparing materials') });
   const art = document.createElement('canvas');
   const big = renderer.capabilities.maxTextureSize >= 4096 && innerWidth > 700;
   art.width = big ? 2048 : 1024; art.height = Math.round(art.width * FIELD.L / FIELD.W);
@@ -219,7 +225,7 @@ async function boot() {
   photo = createPhoto({ renderer, mats });
   // Everyone starts on the lightest tier; a tier saved in the settings panel is replayed later and wins.
   const start = query.get('q') || 'low';
-  play.setQuality(start); ui.setSettings({ quality: start });
+  play.setQuality(start); ui.setSettings({ quality: start }); fitTextures(start);
   resize();
   addEventListener('resize', () => !photoMode && resize());
 
@@ -240,6 +246,7 @@ async function boot() {
   // Time a few real frames and settle on the tier this device can hold.
   const cal = !query.has('q') && play.calibrate ? await play.calibrate(info) : null;
   if (cal) {
+    fitTextures(cal.tier);
     ui.setSettings({ quality: cal.tier === 'potato' ? 'low' : cal.tier });
     if (cal.software) game.messages.push({ text: 'Your browser is not using the graphics card. Turn on graphics acceleration in its settings.' });
   }

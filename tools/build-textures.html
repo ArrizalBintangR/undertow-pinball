@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset="utf-8"><title>texture pack builder, driven by build-textures.mjs</title>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three-addons":"../vendor/addons.js"}}</script>
+<script type="module">
+import { loadTextures } from '../js/scene/textures.js'; import { inkRelief } from '../js/scene/texgen.js'; import { GROOVE } from '../js/scene/materials.js'; import { paintPlayfield } from '../js/scene/art.js'; import { BALL, FIELD } from '../js/config.js';
+try {
+  const man = await (await fetch('../assets/tex/manifest.json')).json(), T = await loadTextures({ source: 'generate', groove: GROOVE, ballRadius: BALL.r });
+  const art = document.createElement('canvas'); art.width = 2048; art.height = Math.round(2048 * FIELD.L / FIELD.W); paintPlayfield(art); T.ink = inkRelief(art, { aniso: 1 });
+  const textures = {}, sets = {}, byName = window.tex = {};
+  for (const [s, set] of Object.entries(T)) { if (typeof set !== 'object') continue; const o = sets[s] = {}; for (const [k, v] of Object.entries(set)) {
+    if (v?.isTexture) { const im = v.image; if (byName[v.name] && byName[v.name] !== v) throw new Error('two textures named ' + v.name); byName[v.name] = v; o[k] = { $: v.name }; textures[v.name] = { w: im.width, h: im.height, repeat: v.repeat.x, srgb: v.colorSpace === 'srgb' || undefined, clamp: v.wrapS === 1001 || undefined, lazy: s === 'leather' ? s : undefined }; }
+    else if (['number', 'boolean', 'string'].includes(typeof v)) o[k] = v; } }
+  window.png = n => { const { data, width, height } = byName[n].image, c = document.createElement('canvas'); c.width = width; c.height = height; const g = c.getContext('2d'), d = g.createImageData(width, height); d.data.set(data); g.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]; };
+  window.pack = { manifest: JSON.stringify(man), sets, textures };
+} catch (e) { window.failed = true; throw e; }
+</script>
