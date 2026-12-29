@@ -217,8 +217,8 @@ async function boot() {
   ui.setLoading(0.8, 'Warming up the renderer');
   play = createPlay({ renderer, scene, camera, table, envMap, lightmap });
   photo = createPhoto({ renderer, mats });
-  // Phones and tablets start on a lighter tier; a tier saved in the settings panel is replayed later and wins.
-  const start = query.get('q') || (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
+  // Everyone starts on the lightest tier; a tier saved in the settings panel is replayed later and wins.
+  const start = query.get('q') || 'low';
   play.setQuality(start); ui.setSettings({ quality: start });
   resize();
   addEventListener('resize', () => !photoMode && resize());
