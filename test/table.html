@@ -1,7 +1,7 @@
 <!DOCTYPE html><meta charset="utf-8"><title>UNDERTOW table test</title>
 <style>body{margin:0;background:#222;overflow:hidden}canvas{display:block}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three-addons":"../vendor/addons.js"}}</script>
-<!-- ?view=player|top|full|front|flip|bump|ramp|toys|drop|lane|back  &overlay=1 (config colliders)  &stubs=1  &art=playfield|backglass|side|front|apron|plastics|cap|backboard (2D only)  &noart=1 &glass=1 &lamps=0..1 &flip=1 -->
+<!-- ?view=player|top|full|front|flip|bump|ramp|toys|drop|lane|back  &overlay=1 (config colliders)  &stubs=1  &art=playfield|backglass|side|front|apron|plastics|cap|backboard (2D only)  &noart=1 &glass=1 &lamps=0..1 &flip=1 &detail=play|photo &swap=play|photo (round trips) -->
 <script type="module">
 import * as T from 'three';
 import { HDRLoader } from 'three-addons';
@@ -41,7 +41,7 @@ if (q.has('art')) {
     if (mats.setPlayfieldArt) mats.setPlayfieldArt(c);
     else { const f = document.createElement('canvas'); f.width = c.width; f.height = c.height; const g = f.getContext('2d'); g.fillStyle = '#c79a5e'; g.fillRect(0, 0, f.width, f.height); g.drawImage(c, 0, 0); const t = new T.CanvasTexture(f); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; mats.playfield.map = t; mats.playfield.color.set('#fff'); }
   }
-  const t = createTable(mats); s.add(t.root); if (!q.has('noart')) art.applyArt?.(t, { anisotropy: 8 });
+  let t0 = performance.now(); const t = createTable(mats, { detail: q.get('detail') || 'play' }); console.log('createTable', Math.round(performance.now() - t0), 'ms'); if (q.has('swap')) for (const k of ['toPhoto', 'toPlay', 'toPhoto', 'toPlay', ...(q.get('swap') === 'photo' ? ['toPhoto'] : [])]) { t0 = performance.now(); t[k](); console.log(k, Math.round(performance.now() - t0), 'ms'); } s.add(t.root); if (!q.has('noart')) art.applyArt?.(t, { anisotropy: 8 });
   const world = PHYS.createPhysics({ seed: 1 }); if (q.has('flip')) { world.setFlipper('left', true); world.setFlipper('right', true); for (let i = 0; i < 20; i++) world.step(.01); world.plunger.pull = 1; world.spinner.angle = .8; world.gate.angle = .9; world.drops[1].down = true; }
   for (let i = 0; i < 9; i++) { await new Promise(r => setTimeout(r, 25)); t.sync(world); }
   const L = +(q.get('lamps') ?? .6), lamps = { gi: 1, bump0: L, bump1: L, bump2: L }; for (const i of C.INSERTS) lamps[i.key] = L; t.setLamps(lamps);
@@ -61,7 +61,7 @@ if (q.has('art')) {
     for (const n of C.INSERTS) circ(n.x, n.y, n.r);
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); const m = new T.LineSegments(g, new T.LineBasicMaterial({ color: '#ff00ff', depthTest: false, toneMapped: false })); m.renderOrder = 99; t.playfield.add(m);
   }
-  const V = { player: [[0, .86, 1.02], [0, -.03, .02], 40], top: [[0, 1.75, .2], [0, 0, 0], 38], full: [[-1.35, .75, 2.2], [0, -.18, -.1], 40], front: [[.35, .15, 1.5], [0, -.2, .3], 40], flip: [[-.02, .17, .62], [-.02, 0, .33], 42], bump: [[-.05, .19, .08], [-.02, .03, -.17], 42], ramp: [[-.03, .24, .16], [.14, .06, -.10], 40], toys: [[-.10, .24, -.22], [-.20, .09, -.46], 36], toysR: [[.10, .24, -.22], [.20, .09, -.46], 36], drop: [[-.05, .12, .16], [-.23, .01, .04], 40], lane: [[.12, .25, .62], [.22, .0, .42], 40], back: [[0, .5, .6], [0, .5, -.6], 38], arch: [[0, .35, -.05], [0, .05, -.4], 45], apron: [[0, .3, .72], [0, -.04, .47], 45] };
+  const V = { player: [[0, .86, 1.02], [0, -.03, .02], 40], top: [[0, 1.75, .2], [0, 0, 0], 38], full: [[-1.35, .75, 2.2], [0, -.18, -.1], 40], front: [[.35, .15, 1.5], [0, -.2, .3], 40], flip: [[-.02, .17, .62], [-.02, 0, .33], 42], bump: [[-.05, .19, .08], [-.02, .03, -.17], 42], ramp: [[-.03, .24, .16], [.14, .06, -.10], 40], toys: [[-.10, .24, -.22], [-.20, .09, -.46], 36], toysR: [[.10, .24, -.22], [.20, .09, -.46], 36], drop: [[-.05, .12, .16], [-.23, .01, .04], 40], low: [[-.30, .34, .72], [.02, 0, .02], 42], lane: [[.12, .25, .62], [.22, .0, .42], 40], back: [[0, .5, .6], [0, .5, -.6], 38], arch: [[0, .35, -.05], [0, .05, -.4], 45], apron: [[0, .3, .72], [0, -.04, .47], 45] };
   let [eye, at, fov] = V[q.get('view') || 'player']; if (q.has('eye')) eye = q.get('eye').split(',').map(Number); if (q.has('at')) at = q.get('at').split(',').map(Number); if (q.has('fov')) fov = +q.get('fov');
   const cam = new T.PerspectiveCamera(fov, W / H, .02, 20); cam.position.set(...eye); cam.lookAt(...at);
   if (q.get('view') === 'top') { cam.position.set(...eye); cam.up.set(0, 0, -1); cam.lookAt(...at); }
