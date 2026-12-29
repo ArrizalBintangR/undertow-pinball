@@ -19,6 +19,7 @@ const query = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
 
 let photoMode = false, photoBusy = false, paused = false;
+let notice = null;
 let play, photo, table, mats, world, scene, camera, renderer, input;
 const balls = [];
 const audio = createAudio();
@@ -47,6 +48,7 @@ function startGame() {
   audio.resume();
   setPaused(false);
   game.start(world);
+  if (notice) { game.messages.push(notice); notice = null; }   // start() empties the queue
 }
 
 // Boot loads 512 px maps; the upper tiers and photo mode swap in the full ones.
@@ -242,13 +244,15 @@ async function boot() {
   document.addEventListener('visibilitychange', () => document.hidden && setPaused(true));
 
   window.__game = { world, game, get play() { return play; }, get photo() { return photo; }, tick, scene, camera, togglePhoto, startGame, setPaused, renderer, setView: i => { view = i; layoutCamera(); moveCamera(0, true); } };
+  // Balls are normally added when served; one is made now so its shader is compiled behind the loading screen.
+  if (!balls.length) { const m = createBall(mats); m.visible = false; balls.push(m); table.playfield.add(m); }
   await play.warmup(info);
   // Time a few real frames and settle on the tier this device can hold.
   const cal = !query.has('q') && play.calibrate ? await play.calibrate(info) : null;
   if (cal) {
     fitTextures(cal.tier);
     ui.setSettings({ quality: cal.tier === 'potato' ? 'low' : cal.tier });
-    if (cal.software) game.messages.push({ text: 'Your browser is not using the graphics card. Turn on graphics acceleration in its settings.' });
+    if (cal.software) notice = { text: 'Your browser is not using the graphics card. Turn on graphics acceleration in its settings.' };
   }
   ui.setLoading(1, 'Ready');
   if (query.has('manual')) { tick(1 / 60); play.render(1 / 60, info); window.__render = dt => play.render(dt, info); }

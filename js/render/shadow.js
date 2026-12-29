@@ -40,6 +40,24 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
 	if ( abs( det ) > 1e-12 ) slope = vec2( keyDy.y * keyDx.z - keyDx.y * keyDy.z, keyDx.x * keyDy.z - keyDy.x * keyDx.z ) / det;
 	slope = clamp( slope, vec2( - 2.0 ), vec2( 2.0 ) );
 
+	// Light tiers (radius 3 and 5): a small fixed filter with bilinear weights, no occluder search and no noise.
+	if ( shadowRadius < 6.0 ) {
+		vec2 p = c.xy * shadowMapSize, st = 1.0 / shadowMapSize; float ref = c.z + shadowBias, s = 0.0;
+		if ( shadowRadius < 4.0 ) {
+			p -= 0.5; vec2 b = floor( p ), w = p - b; b = ( b + 0.5 ) * st;
+			vec4 k = step( vec4( ref ), vec4( texture2D( shadowMap, b ).r, texture2D( shadowMap, b + vec2( st.x, 0.0 ) ).r, texture2D( shadowMap, b + vec2( 0.0, st.y ) ).r, texture2D( shadowMap, b + st ).r ) );
+			s = mix( mix( k.x, k.y, w.x ), mix( k.z, k.w, w.x ), w.y );
+		} else {
+			vec2 b = floor( p ), w = p - b;
+			for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) {
+				vec2 g = vec2( x, y ), o = ( g + 0.5 - w ) * st;
+				vec2 q = mix( vec2( 1.0 ), mix( 1.0 - w, w, step( 0.5, g ) ), abs( g ) );      // tent weights, each axis sums to 2
+				s += q.x * q.y * 0.25 * step( ref + dot( slope, o ), texture2D( shadowMap, ( b + g + 0.5 ) * st ).r );
+			}
+		}
+		return mix( 1.0, s, shadowIntensity * smoothstep( 0.0, 0.03, min( edge.x, edge.y ) ) );
+	}
+
 	float zr = keyLinear( c.z );
 	float texel = 1.0 / shadowMapSize.x;
 	float toUv = KEY_RADIUS / ( 2.0 * KEY_TAN * zr );        // emitter radius seen from the receiver, in shadow map uv
@@ -57,7 +75,9 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
 	// The narrow kernel below still runs near an occluder the sparse search may have missed.
 	float zb = hits > 0.0 ? sum / hits : zr;
 	float radius = clamp( toUv * ( zr - zb ) / zb, 1.1 * texel, search * 1.4 );
+	float fade = shadowIntensity * smoothstep( 0.0, 0.03, min( edge.x, edge.y ) );
 	if ( hits == 0.0 && search > 4.0 * texel ) return 1.0;
+	if ( hits > nb - 0.5 && radius < search ) return 1.0 - fade;      // umbra
 
 	float lit = 0.0, soft = 1.0 / ( bias * 1.5 + 1e-6 );
 	for ( int i = 0; i < int( n ); i ++ ) {
@@ -65,9 +85,7 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
 		float d = texture2D( shadowMap, c.xy + o ).r;
 		lit += clamp( ( d - ( c.z + dot( slope, o ) - bias ) ) * soft + 1.0, 0.0, 1.0 );
 	}
-	float s = lit / n;
-	s = mix( 1.0, s, smoothstep( 0.0, 0.03, min( edge.x, edge.y ) ) );
-	return mix( 1.0, s, shadowIntensity );
+	return mix( 1.0, lit / n, fade );
 }
 `;
 
@@ -110,4 +128,63 @@ export function createKeyLight(cookie) {
   s.bias = -0.00012;             // in depth units: about 0.4 mm at the playfield
   s.normalBias = 0.00025;        // 0.25 mm
   return k;
+}
+
+// Shadow map in two layers. The table never moves, so its depth is drawn once and copied back each frame; only the mechanisms
+// and the balls are drawn on top. The pass runs through three's own shadow renderer, with a camera that sees nothing but the light.
+const STATIC = 6, DYNAMIC = 7, LIGHT = 5;
+export function createShadowCache({ renderer, scene, keyLight }) {
+  const shadow = keyLight.shadow, gl = renderer.getContext(), fbo = t => renderer.properties.get(t).__webglFramebuffer;
+  const driver = new THREE.Scene(), eye = new THREE.PerspectiveCamera(), none = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  driver.matrixWorldAutoUpdate = false; driver.children.push(scene);        // listed, not parented: the game's scene stays as it is
+  eye.layers.set(LIGHT); keyLight.layers.enable(LIGHT);
+  const still = [], moving = [], known = new Set();
+  let live = null, cache = null, dirty = true, sumStill = 0, sumMoving = 0;
+
+  function classify(root) {
+    root.traverse(o => {
+      if (!o.isMesh || !o.castShadow || known.has(o)) return;
+      let dyn = false; for (let p = o; p && !dyn; p = p.parent) dyn = p.userData.dynamic === true;
+      known.add(o); (dyn ? moving : still).push(o); o.layers.disable(dyn ? STATIC : DYNAMIC); o.layers.enable(dyn ? DYNAMIC : STATIC); dirty = true;
+    });
+  }
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  function sum(list) {
+    let s = 0;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i].matrixWorld.elements;
+      if (shown(list[i])) s += (i + 1) * (1 + e[12] * 3.1 + e[13] * 5.3 + e[14] * 7.7 + e[0] * 1.3 + e[1] * 1.7 + e[2] * 2.3 + e[5] * 2.9 + e[8] * 3.7 + e[9] * 4.1 + e[10] * 4.7);
+    }
+    return s;
+  }
+  function pass(layer) {
+    shadow.camera.layers.set(layer); renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(none); renderer.render(driver, eye);
+  }
+  function restore() {                       // replaces the clear of the live map
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo(cache));
+    gl.blitFramebuffer(0, 0, cache.width, cache.height, 0, 0, live.width, live.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo(live));
+  }
+  return {
+    classify,
+    invalidate() { dirty = true; },
+    // Needs current world matrices. Draws nothing at all while nothing moves.
+    update(force = false) {
+      const a = sum(still), b = sum(moving);
+      const redo = dirty || a !== sumStill || !cache;
+      if (!redo && !force && b === sumMoving) return;
+      sumStill = a; sumMoving = b; dirty = false;
+      if (redo) {
+        shadow.map = cache; pass(STATIC); cache = shadow.map;
+        if (!live) { shadow.map = null; pass(DYNAMIC); live = shadow.map; }
+      }
+      shadow.map = live;
+      const clear = renderer.clear;
+      renderer.clear = (...k) => (renderer.getRenderTarget() === live ? restore() : clear.apply(renderer, k));
+      try { pass(DYNAMIC); } finally { renderer.clear = clear; }
+    },
+    dispose() { live?.dispose(); cache?.dispose(); none.dispose(); shadow.map = null; },
+    get counts() { return { still: still.length, moving: moving.length }; },
+  };
 }

@@ -160,9 +160,8 @@ float ballCaustic( const in vec3 p, const in vec3 c, const in vec3 n ) {
     });
     known = n;
   }
-  // Hide by layer, not by `visible`: the shadow map renders inside whichever view comes first and must still see everything.
+  // Hide by layer, so `visible` stays the game's own switch.
   const HIDDEN = 1 << 2, masks = [];
-  keyLight.shadow.camera.layers.enable(2);
   const hide = list => { masks.length = 0; for (const o of list) { masks.push(o.layers.mask); o.layers.mask = HIDDEN; } };
   const show = list => { for (let i = 0; i < list.length; i++) list[i].layers.mask = masks[i]; };
 
@@ -290,14 +289,14 @@ vec3 ballStudio( const in vec3 viewDir, const in vec3 nrm ) {
   }
 
   let turn = 0;
-  function renderCubes(balls, faces) {
+  function renderCubes(balls, faces, fill = false) {
     let active = 0;
     for (let i = 0; i < CUBES; i++) { const m = balls[i]; slots[i].mesh = m && m.visible ? m : null; if (slots[i].mesh) active++; }
     if (!active) return;
     const planarWas = uniforms.uPlanarOn.value; uniforms.uPlanarOn.value = 0;
     hide(hideCube);
     let budget = faces;
-    for (const s of slots) if (s.mesh && !s.ready) {               // first sight of a ball: fill the whole cube at once
+    for (const s of slots) if (fill && s.mesh && !s.ready) {       // behind the loading screen: fill the whole cube at once
       const k = s.mesh.layers.mask; s.mesh.layers.mask = HIDDEN; while (!s.ready) renderFace(s); s.mesh.layers.mask = k; budget = 0;
     }
     while (budget > 0) {
@@ -333,6 +332,7 @@ vec3 ballStudio( const in vec3 viewDir, const in vec3 nrm ) {
       }
     },
     renderPlanar, renderCubes,
+    reset() { for (const s of slots) { s.ready = false; s.face = 0; } },
     setCubesOn(on) { for (const s of slots) s.u.uCubeOn.value = on && s.ready ? 1 : 0; },
     setSize(w, h, scale, cubeSize) {
       if (scale > 0) {
