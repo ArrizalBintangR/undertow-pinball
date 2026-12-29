@@ -1,0 +1,12 @@
+<!DOCTYPE html><title>pt smoke</title><body style="margin:0"><script type="importmap">{"imports":{"three":"../vendor/three.module.js","three-mesh-bvh":"../vendor/three-mesh-bvh.js","three-addons":"../vendor/addons.js","three-gpu-pathtracer":"../vendor/three-gpu-pathtracer.js"}}</script>
+<script type="module">
+import * as T from 'three'; import {HDRLoader} from 'three-addons'; import {WebGLPathTracer,PhysicalCamera} from 'three-gpu-pathtracer';
+const r=new T.WebGLRenderer({preserveDrawingBuffer:true});r.setSize(320,240);r.toneMapping=T.ACESFilmicToneMapping;document.body.append(r.domElement);
+const s=new T.Scene();const h=await new HDRLoader().loadAsync('../assets/hdr/circus_arena_1k.hdr');h.mapping=T.EquirectangularReflectionMapping;s.environment=s.background=h;
+const f=new T.Mesh(new T.BoxGeometry(.5,.01,.5),new T.MeshPhysicalMaterial({color:0xaa4422,clearcoat:1}));f.position.y=-.005;s.add(f);
+const b=new T.Mesh(new T.SphereGeometry(.0135,64,48),new T.MeshPhysicalMaterial({metalness:1,roughness:.05}));b.position.y=.0135;s.add(b);
+const g=new T.Mesh(new T.SphereGeometry(.0135,64,48),new T.MeshPhysicalMaterial({transmission:1,roughness:0,ior:1.5}));g.position.set(.04,.0135,0);s.add(g);
+const c=new PhysicalCamera(40,4/3,.01,10);c.position.set(.05,.08,.14);c.lookAt(0,0.01,0);c.updateMatrixWorld();
+const p=new WebGLPathTracer(r);p.tiles.set(1,1);p.renderScale=1;p.setScene(s,c);
+const t=performance.now();for(let i=0;i<24;i++){p.renderSample();if(i%8==0)await new Promise(q=>setTimeout(q))}console.log('samples',p.samples,'ms',performance.now()-t);window.__ready=true;
+</script>
