@@ -44,7 +44,7 @@ const camera = new THREE.PerspectiveCamera(V[2], innerWidth / innerHeight, 0.02,
 
 const mem = () => ({ geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs?.length });
 const photo = window.photo = createPhoto({ renderer, mats }), before = mem();
-photo.setSize(innerWidth, innerHeight, 1); photo.settings.fStop = num('f', 2.8); photo.settings.fog = num('fog', 1) === 1; photo.look.denoise = num('denoise', 1); photo.settings.photonCaustics = num('caustics', 1) === 1; photo.look.exposure = num('exp', 1);
+photo.setSize(innerWidth, innerHeight, 1); photo.settings.fStop = num('f', 4); photo.settings.fog = num('fog', 1) === 1; photo.look.denoise = num('denoise', 1); photo.settings.photonCaustics = num('caustics', 1) === 1; photo.look.exposure = num('exp', 1);
 const t0 = performance.now(), stamp = () => ((performance.now() - t0) / 1000).toFixed(1);
 try {
   await photo.enter({ scene, camera, table, onProgress: (p, s) => console.log(stamp(), p, s) });
@@ -53,7 +53,9 @@ try {
   else do { i = photo.sample(); renderer.getContext().finish(); if (i.error) throw new Error(i.error); await new Promise(r => setTimeout(r)); } while (i.samples < n);
   console.log(stamp(), JSON.stringify(i));
   const gl = renderer.getContext(); console.log('gl error', gl.getError());
-  if (get('exit')) { photo.exit(); console.log('before', JSON.stringify(before), 'after', JSON.stringify(mem())); }
+  const prog = renderer.info.programs.find(q => gl.getProgramParameter(q.program, gl.ACTIVE_UNIFORMS) > 60 && gl.getUniformLocation(q.program, 'uKeyP'));
+  if (prog) { let n = 0; for (let k = 0; k < gl.getProgramParameter(prog.program, gl.ACTIVE_UNIFORMS); k++) { const u = gl.getActiveUniform(prog.program, k); if ([gl.SAMPLER_2D, gl.SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.INT_SAMPLER_2D].includes(u.type)) n += u.size; } console.log('texture units used by the tracer:', n); }
+  if (get('exit')) { photo.exit(); const one = mem(); await photo.enter({ scene, camera, table }); photo.sample(); photo.exit(); console.log('before', JSON.stringify(before), 'after 1', JSON.stringify(one), 'after 2', JSON.stringify(mem())); }
 } catch (e) { console.error(e.stack); hud.textContent = e.message; }
 window.__ready = true;
 </script>

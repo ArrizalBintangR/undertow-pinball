@@ -1,16 +1,16 @@
 {
   "w": 512,
   "h": 1063,
-  "range": 37.25,
+  "range": 34.75,
   "rgb": "playfield_gi.png",
   "m": "playfield_gi_m.png",
   "bulbs": {
-    "range": 31.75,
+    "range": 30,
     "rgb": "playfield_bulbs.png",
     "m": "playfield_bulbs_m.png"
   },
   "caustics": {
-    "range": 21.5,
+    "range": 19.25,
     "rgb": "playfield_caustics.png",
     "m": "playfield_caustics_m.png"
   },
@@ -54,33 +54,33 @@
   },
   "meanIrradiance": {
     "gi": [
-      2.522,
-      1.421,
+      2.541,
+      1.422,
       1.074
     ],
     "bulbs": [
-      1.056,
-      0.457,
-      0.134
+      1.08,
+      0.459,
+      0.135
     ],
     "caustics": [
-      0.45,
-      0.342,
-      0.239
+      0.435,
+      0.337,
+      0.237
     ],
     "keyDirectExcluded": [
-      3.819,
-      3.328,
-      2.733
+      3.806,
+      3.317,
+      2.724
     ]
   },
   "bake": {
     "geometry": "js/scene/table.js",
-    "triangles": 611034,
-    "spp": 24,
+    "triangles": 611914,
+    "spp": 96,
     "bounces": 6,
-    "photons": 40000000,
-    "seconds": 277,
+    "photons": 80000000,
+    "seconds": 592,
     "configHash": "c0047c96b6"
   }
 }

@@ -38,7 +38,6 @@ function applySetting(key, value) {
   if (key === 'sound') return audio.setMuted(!value);
   if (key === 'pause') return setPaused(value);
   if (key === 'reducedMotion') { instantCamera = value; return; }
-  if (key === 'focusAt') { const d = pickDistance(value); if (d && photo) photo.settings.focus = d; return; }
   if (photo && key in photo.settings) photo.settings[key] = value;
   else if (play && key in play.settings) play.settings[key] = value;
 }
@@ -52,21 +51,17 @@ function startGame() {
 }
 
 // Boot loads 512 px maps; the upper tiers and photo mode swap in the full ones.
+let texTier = 'low';
+const fullMaps = tier => tier === 'high' || tier === 'ultra';
 function fitTextures(tier) {
-  return tier === 'high' || tier === 'ultra' || tier === 'photo' ? mats?.setTextureSize(1024) : undefined;
+  texTier = tier;
+  return fullMaps(tier) ? mats?.setTextureSize(1024) : undefined;
 }
+const afterPhoto = () => { if (!fullMaps(texTier)) mats.setTextureSize(512); };
 
 function setPaused(v) {
   paused = v && game.state.phase === 'play';
   game.state.paused = paused;
-}
-
-// Distance along the view axis to whatever the player tapped (x, y in NDC).
-const ray = new THREE.Raycaster(), forward = new THREE.Vector3();
-function pickDistance({ x, y }) {
-  ray.setFromCamera(new THREE.Vector2(x, y), camera);
-  const hit = ray.intersectObject(table.root, true).find(h => h.object.visible && h.object.name !== 'glass');
-  return hit && hit.point.sub(camera.position).dot(camera.getWorldDirection(forward));
 }
 
 // ---- Camera ---------------------------------------------------------------------------------
@@ -125,16 +120,16 @@ async function togglePhoto() {
   if (!photo || photoBusy) return;
   photoBusy = true;
   try {
-    if (photoMode) { photo.exit(); photoMode = false; input.setMode('play'); ui.setPhoto(null); resize(); }
+    if (photoMode) { photo.exit(); photoMode = false; input.setMode('play'); ui.setPhoto(null); afterPhoto(); resize(); }
     else {
       syncScene();
       photoMode = true; input.setMode('photo'); ui.setPhoto({ samples: 0, preparing: true });
-      await fitTextures('photo');
+      await mats.setTextureSize(1024);
       await photo.enter({ scene, camera, table });
     }
   } catch (e) {
     console.error(e);
-    photo.exit(); photoMode = false; input.setMode('play');
+    photo.exit(); photoMode = false; input.setMode('play'); afterPhoto();
     ui.setPhoto({ error: 'This device could not start the path tracer.' });
   } finally { photoBusy = false; }
 }

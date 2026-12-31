@@ -13,7 +13,7 @@ import { KEY_LIGHT, ENV_LIGHT, LUX_PER_UNIT, BULB_RADIUS, bulbIntensity } from '
 import { GI_BULBS } from '../../js/config.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const Q = { draft: { w: 256, spp: 16, photons: 6e6 }, medium: { w: 512, spp: 32, photons: 4e7 }, final: { w: 512, spp: 128, photons: 1.6e8 } }[arg('quality', 'final')];
+const Q = { draft: { w: 256, spp: 16, photons: 6e6 }, medium: { w: 512, spp: 32, photons: 4e7 }, final: { w: 512, spp: 96, photons: 8e7 } }[arg('quality', 'final')];
 if (!Q) throw new Error('--quality must be draft, medium or final');
 const w = +arg('width', Q.w), spp = +arg('spp', Q.spp), bounces = 6, jobs = +arg('jobs', os.availableParallelism());
 const outDir = path.resolve(ROOT, arg('out', 'assets/bake')), preview = arg('preview', null);

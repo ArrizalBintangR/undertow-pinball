@@ -156,7 +156,7 @@ export function createUI(on = {}) {
 
   // ---- Photo mode --------------------------------------------------------------------------
   const devText = h('p', '', 'Preparing the picture'), devBar = h('i'), ap = h('input'), apOut = h('output'), fog = h('input', 'sw');
-  ap.type = 'range'; ap.min = 0; ap.max = STOPS.length - 1; ap.step = 1; ap.value = 2; ap.id = 'aperture';
+  ap.type = 'range'; ap.min = 0; ap.max = STOPS.length - 1; ap.step = 1; ap.value = STOPS.indexOf(4); ap.id = 'aperture';
   fog.type = 'checkbox'; fog.setAttribute('role', 'switch'); fog.checked = true;
   const showStop = () => { const s = 'f/' + STOPS[ap.value]; text(apOut, s); ap.setAttribute('aria-valuetext', s); };
   showStop();

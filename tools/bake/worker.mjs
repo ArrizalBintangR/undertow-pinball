@@ -73,7 +73,7 @@ const alb = S.albedo, albAt = (x, y, z) => {
 
 function texel(tx, ty) {
   const i = ty * w + tx, cp = rng.next(), cq = rng.next();
-  let sa = 0, sa2 = 0, sb = 0, sb2 = 0, ao = 0, back = 0, kd = 0;
+  let sa = 0, sa2 = 0, sb = 0, sb2 = 0, ao = 0, back = 0, near = 0, kd = 0;
   const sum = [0, 0, 0, 0, 0, 0];
   for (let s = 0; s < spp; s++) {
     acc.fill(0);
@@ -94,6 +94,7 @@ function texel(tx, ty) {
       }
       const m = tr.mat[tr.id] * MAT_STRIDE, kind = M[m];
       if (k === 0) {
+        if (tr.t < 0.003 && kind !== KIND.GLASS) near++;       // under an insert lens or a base plate
         if (kind === KIND.GLASS) ao += 1; else { const q = Math.min(1, tr.t / 0.12); ao += q * q * (3 - 2 * q); }
       }
       if (kind === KIND.METAL || kind === KIND.GLASS) {
@@ -128,7 +129,7 @@ function texel(tx, ty) {
   }
   for (let c = 0; c < 3; c++) { A[i * 3 + c] = sum[c] / spp; B[i * 3 + c] = sum[c + 3] / spp; }
   VA[i] = Math.max(0, sa2 / spp - (sa / spp) ** 2) / spp; VB[i] = Math.max(0, sb2 / spp - (sb / spp) ** 2) / spp;
-  AO[i] = ao / spp; BAD[i] = back / spp; KD[i] = kd / Math.min(16, spp);
+  AO[i] = ao / spp; BAD[i] = near > spp * 0.85 ? 1 : back / spp; KD[i] = kd / Math.min(16, spp);
 }
 
 parentPort.on('message', job => {

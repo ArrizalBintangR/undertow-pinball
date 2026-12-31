@@ -17,7 +17,7 @@ async function realTable() {
   const { createTable } = await import(file);
   const matFile = path.join(ROOT, 'js/scene/materials.js');
   const mats = existsSync(matFile) ? (await import(matFile)).stubMaterials() : plainMaterials();
-  return { ...createTable(mats), mats, real: true };
+  return { ...createTable(mats, { detail: 'photo' }), mats, real: true };
 }
 
 // Only used until js/scene/materials.js provides stubMaterials().
