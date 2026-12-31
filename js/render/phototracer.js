@@ -198,6 +198,11 @@ function patchShader(material) {
   rep('surf = fogSurface;', 'fogSurface.frontFace = true; surf = fogSurface;');
   rep('scatterRec = bsdfSample( - ray.direction, surf );', SCATTER);
   rep('// next event estimation', TRACK);
+  // Macs and phones allow 16 textures per shader. The background is the same map as the lighting, and the library's own light
+  // list is always empty here (KEY_LIGHT and the bulbs are uniforms), so neither gets a slot of its own.
+  rep('sampleEquirectColor( backgroundMap, sampleDir )', 'sampleEquirectColor( envMapInfo.map, sampleDir )');
+  rep(/lightsDenom =\s*\([^;]*;/.exec(s)[0], 'lightsDenom = 1.0;');
+  rep('uniform LightsInfo lights;', '');
   rep('gl_FragColor.rgb += ( surf.emission * state.throughputColor );', EMISSION);
   material.fragmentShader = s;
   const v = () => new THREE.Vector3();
@@ -471,7 +476,7 @@ export function createTracer({ renderer, mats, envMap = null, values, look, sett
   }
 
   function applySize() {
-    const max = 2.2e6 * values.resolution, W = size.w * size.dpr, H = size.h * size.dpr, k = Math.min(1, Math.sqrt(max / (W * H))) * Math.min(1, values.resolution);
+    const max = 1.5e6 * values.resolution, W = size.w * size.dpr, H = size.h * size.dpr, k = Math.min(1, Math.sqrt(max / (W * H))) * Math.min(1, values.resolution);
     const w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k)), q = Math.min(0.5, Math.sqrt(90000 / (w * h)));
     S.full.setSize(w, h); S.low.setSize(Math.max(8, Math.round(w * q)), Math.max(8, Math.round(h * q))); S.composite.setSize(w, h); S.px = w * h;
   }
@@ -561,7 +566,7 @@ export function createTracer({ renderer, mats, envMap = null, values, look, sett
       S.material.filterGlossyFactor = 0.03;
       S.composite = new Composite();
       const blend = renderer.extensions.has('EXT_float_blend'); S.full.alpha = S.low.alpha = !blend;
-      S.full.tiles.set(1, 1); S.low.tiles.set(1, 1);
+      S.full.tiles.set(4, 4); S.low.tiles.set(1, 1);       // small slices first: sample() grows them on a fast GPU
       await load(S.src, onProgress, token);
       onProgress(0.9, 'Compiling the path tracer');
       S.material.onBeforeRender(); S.material.needsUpdate = true;

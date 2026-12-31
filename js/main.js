@@ -130,7 +130,7 @@ async function togglePhoto() {
   } catch (e) {
     console.error(e);
     photo.exit(); photoMode = false; input.setMode('play'); afterPhoto();
-    ui.setPhoto({ error: 'This device could not start the path tracer.' });
+    ui.setPhoto({ error: `This device could not start the path tracer. ${String(e?.message || e).split('\n')[0].slice(0, 140)}` });
   } finally { photoBusy = false; }
 }
 
